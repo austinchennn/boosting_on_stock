@@ -55,7 +55,7 @@ def run_task1_pipeline():
     test_ready = test_std.dropna(subset=feature_cols + ["y_ret_5"]).reset_index(drop=True)
 
     model = BaselineModel(model_type="lightgbm")
-    model.train(train_ready[feature_cols], train_ready["y_ret_5"])
+    model.train(train_ready[feature_cols], train_ready["y_ret_5"], dates=train_ready["date"])
 
     predictions = model.predict(test_ready[feature_cols])
     pred_df = model.generate_predictions_df(test_ready[["date", "stock"]], predictions)

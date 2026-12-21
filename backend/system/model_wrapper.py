@@ -34,7 +34,7 @@ class ModelWrapper:
         if self.task_type == TaskType.REGRESSION:
             X = df[feature_cols]
             y = df[label_col]
-            self.trainer.train(X, y)
+            self.trainer.train(X, y, dates=df["date"] if "date" in df.columns else None)
             self.model = self.trainer.model
             
         elif self.task_type == TaskType.CLASSIFICATION:
