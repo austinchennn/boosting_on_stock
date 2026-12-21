@@ -109,6 +109,24 @@ export PYTHONPATH=$PYTHONPATH:.
 python backend/system/main_task3.py
 ```
 
+### 4.3 运行调优实验（可选）
+
+```bash
+PYTHONPATH=. python backend/tuning/run_tuning.py --trials 40 --timeout 3000
+```
+
+对任务一的 LightGBM 回归做防过拟合调参，并附带几组对照，结果写入 `outputs/tuning/results.json`：
+
+| 阶段 | 内容 |
+|---|---|
+| 基线 | 默认参数 LightGBM（有/无横截面 Z-score）与 XGBoost，含训练耗时 |
+| 泄漏对照 | 随机切分 vs 时间切分的 Rank IC |
+| 调参 | Optuna(TPE) 搜索 `num_leaves` / `max_depth` / `min_child_samples` / L1 / L2 / 行列采样 / 标签变换；三折扩展窗口验证（2020、2021、2022），折间留 5 个交易日隔离带，early stopping 定树数 |
+| 样本外评估 | 最优参数在 2016–2022 重训，2023–2026 只评估一次 |
+| 任务二对照 | 有无 `class_weight='balanced'`，`argmax` 与 `score = P1 + 0.5×P2` 的对比 |
+
+加 `--smoke` 可只用约 5% 的股票快速跑通全流程。XGBoost 对照由 `xgb_baseline.py` 在独立进程中运行（macOS 上与 LightGBM 同进程会因 OpenMP 冲突而死锁）。
+
 ---
 
 ## 5. 任务说明
