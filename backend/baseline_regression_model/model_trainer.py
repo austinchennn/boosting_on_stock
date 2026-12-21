@@ -8,32 +8,49 @@ class BaselineModel:
     基线模型类：负责 LightGBM 模型的初始化、全市场训练、预测及结果保存。
     """
     
-    def __init__(self, model_type: str = 'lightgbm', params: dict = None):
+    def __init__(self, model_type: str = 'lightgbm', params: dict = None, label_transform: str = None):
         """
         初始化模型。
         
         参数:
         - model_type: 模型类型，支持 'lightgbm' 或 'xgboost'
         - params: 外部传入的超参数字典
+        - label_transform: 训练标签变换，'raw'（原始收益）或 'rank'（当日横截面排名）。
+          不传时 LightGBM 用 'rank'（调优结果），XGBoost 用 'raw'。
         """
         self.model_type = model_type.lower()
         if self.model_type not in ["lightgbm", "xgboost"]:
             raise ValueError("任务一必须使用 LightGBM 或 XGBoost 回归模型")
 
+        if label_transform is None:
+            label_transform = "rank" if self.model_type == "lightgbm" else "raw"
+        if label_transform not in ("raw", "rank"):
+            raise ValueError("label_transform 只支持 'raw' 或 'rank'")
+        self.label_transform = label_transform
+
         self.params = params if params else {}
         self.is_fitted = False
         
         if self.model_type == 'lightgbm':
-            # 设置 LightGBM 的默认回归参数
+            # LightGBM 默认参数：来自 backend/tuning/run_tuning.py 的调优结果
+            # （Optuna 40 轮，2020/2021/2022 三折扩展窗口验证，配合 label_transform='rank'）。
+            # 思路是大叶子样本数 + 强正则，避免在低信噪比的日频数据上拟合噪声。
             default_params = {
-                "objective": "regression",      # 回归任务：预测未来收益连续值
+                "objective": "regression",
                 "learning_rate": 0.05,
-                "n_estimators": 300,
-                "num_leaves": 31,
-                "subsample": 0.8,
-                "colsample_bytree": 0.8,
+                "n_estimators": 420,
+                "num_leaves": 26,
+                "max_depth": 9,
+                "min_child_samples": 3858,
+                "reg_alpha": 5.28,
+                "reg_lambda": 5.10,
+                "subsample": 0.52,
+                "subsample_freq": 1,
+                "colsample_bytree": 0.90,
+                "max_bin": 63,
                 "random_state": 42,
                 "n_jobs": -1,
+                "verbose": -1,
             }
             # 合并自定义参数
             merged_params = default_params.copy()
@@ -62,7 +79,7 @@ class BaselineModel:
                 raise ImportError("请先安装 xgboost 库: pip install xgboost")
 
 
-    def train(self, X_train: pd.DataFrame, y_train: pd.Series):
+    def train(self, X_train: pd.DataFrame, y_train: pd.Series, dates: pd.Series = None):
         """
         使用全市场数据训练回归模型。
         不进行逐股票建模，所有样本统一学习。
@@ -70,6 +87,9 @@ class BaselineModel:
         参数:
         - X_train: 训练集特征矩阵 (通常为 2016-2022 年数据)
         - y_train: 训练集预测目标 (必须是 y_ret_5) 
+        - dates: 与 X_train 逐行对应的交易日。label_transform='rank' 时必须提供，
+          用来把标签换成当日横截面排名（只用当日信息，不引入未来数据）。
+          此时模型输出是排序分而不是收益率，只用于横截面排序。
         """
         # 训练前的安全性检查
         if X_train.empty:
@@ -78,6 +98,13 @@ class BaselineModel:
             raise ValueError("y_train 为空，无法训练模型")
         if len(X_train) != len(y_train):
             raise ValueError("X_train 与 y_train 行数不一致")
+
+        if self.label_transform == "rank":
+            if dates is None:
+                raise ValueError("label_transform='rank' 需要传入 dates；如需用原始收益训练请设 label_transform='raw'")
+            if len(dates) != len(y_train):
+                raise ValueError("dates 与 y_train 行数不一致")
+            y_train = y_train.groupby(pd.Series(dates).to_numpy()).rank(pct=True) - 0.5
 
         # 调用 fit 接口进行全市场数据训练
         self.model.fit(X_train, y_train)

@@ -135,6 +135,7 @@ PYTHONPATH=. python backend/tuning/run_tuning.py --trials 40 --timeout 3000
 
 - **模型**：LightGBM（回归），可选 XGBoost 对比
 - **预测目标**：未来收益 `y_ret_5`（连续数值）
+- **默认配置**：LightGBM 默认使用调优后的参数，并把训练标签换成当日横截面排名（`label_transform='rank'`），此时输出是排序分而非收益率；传 `label_transform='raw'` 可恢复为直接拟合收益。样本外（2023–2026）Rank IC 0.093、日度 ICIR 0.80，调优前为 0.060 / 0.68
 - **特征处理**：每个交易日内横截面 Z-score 标准化（可选行业中性化）
 - **训练方式**：全市场数据训练（所有股票一起训练，不逐股建模）
 - **输出**：每只股票预测值（连续数值），保存每日预测结果 `(date, stock, prediction)`
